@@ -1,6 +1,6 @@
 /**
  * @author      Andreas Knollmann
- * @copyright   2014-2025 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
  */
 
@@ -8,20 +8,25 @@
     tr.item-actions {
         > td {
             > div.actions-toolbar {
-                position: revert;
                 padding-bottom: 0;
+                position: revert;
 
                 table.item-options {
                     tr.item-option {
+                        dl {
+                            margin: 0;
+                        }
+
                         td.item-options-label {
                             font-weight: 700;
                         }
 
                         td.item-option-price {
                             font-weight: 700;
+                            padding-bottom: 5px;
                             text-align: right;
 
-                            span.price {
+                            &:not(.item-option-discount) span.price {
                                 &:before {
                                     content: '+ ';
                                 }

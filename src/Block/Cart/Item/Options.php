@@ -2,183 +2,105 @@
 
 declare(strict_types=1);
 
+/**
+ * @author      Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
+ * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ */
+
 namespace Infrangible\CatalogProductOptionCart\Block\Cart\Item;
 
-use Infrangible\CatalogProductOptionPrice\Helper\Data;
+use Infrangible\CatalogProductOptionCart\Model\OptionRows;
 use Magento\Catalog\Helper\Product\Configuration;
-use Magento\Framework\DataObject;
-use Magento\Framework\Event\ManagerInterface;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\View\Element\Template;
 use Magento\Framework\View\Element\Template\Context;
 use Magento\Quote\Model\Quote\Item\AbstractItem;
+use Magento\Tax\Model\Config;
 
 /**
- * @author      Andreas Knollmann
- * @copyright   2014-2025 Softwareentwicklung Andreas Knollmann
- * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ * The options with a price of a cart item, followed by the actions of the item.
  */
 class Options extends Template
 {
-    /** @var Configuration */
-    protected $productConfigurationHelper;
+    /** @var string */
+    protected $_template = 'Infrangible_CatalogProductOptionCart::cart/item/options.phtml';
 
-    /** @var Data */
-    protected $catalogProductOptionPriceHelper;
-
-    /** @var PriceCurrencyInterface */
-    protected $priceCurrency;
-
-    /** @var ManagerInterface */
-    protected $eventManager;
-
+    /**
+     * @param Context $context
+     * @param Configuration $productConfigurationHelper
+     * @param OptionRows $optionRows
+     * @param PriceCurrencyInterface $priceCurrency
+     * @param Config $taxConfig
+     * @param array $data
+     * @phpstan-param array<string, mixed> $data
+     */
     public function __construct(
         Context $context,
-        Configuration $productConfigurationHelper,
-        Data $catalogProductOptionPriceHelper,
-        PriceCurrencyInterface $priceCurrency,
-        ManagerInterface $eventManager,
+        protected Configuration $productConfigurationHelper,
+        protected OptionRows $optionRows,
+        protected PriceCurrencyInterface $priceCurrency,
+        protected Config $taxConfig,
         array $data = []
     ) {
-        parent::__construct(
-            $context,
-            $data
-        );
-
-        $this->productConfigurationHelper = $productConfigurationHelper;
-        $this->catalogProductOptionPriceHelper = $catalogProductOptionPriceHelper;
-        $this->priceCurrency = $priceCurrency;
-        $this->eventManager = $eventManager;
+        parent::__construct($context, $data);
     }
 
-    protected function _construct()
-    {
-        $this->setData(
-            'template',
-            $this->getTemplateName()
-        );
-
-        parent::_construct();
-    }
-
-    public function getTemplateName(): string
-    {
-        return 'Infrangible_CatalogProductOptionCart::cart/item/options.phtml';
-    }
-
-    public function getItem(): AbstractItem
-    {
-        return $this->getData('item');
-    }
-
+    /**
+     * Returns the options with a price.
+     *
+     * @return array
+     * @phpstan-return array<int, array<string, mixed>>
+     */
     public function getOptionList(): array
     {
-        return $this->getCustomOptions($this->getItem());
+        $item = $this->getData('item');
+
+        return $item instanceof AbstractItem ? $this->optionRows->getRows($item) : [];
     }
 
-    public function getCustomOptions(AbstractItem $item): array
+    /**
+     * Returns the value of the option like Magento's list of the options, long values are cut.
+     *
+     * @param array $option
+     * @phpstan-param array<string, mixed> $option
+     *
+     * @return string
+     */
+    public function getOptionValueHtml(array $option): string
     {
-        $optionPrices = $this->catalogProductOptionPriceHelper->getItemOptionPrices($item);
-
-        $options = [];
-
-        $itemOptionIds = $item->getOptionByCode('option_ids');
-
-        if ($itemOptionIds && $itemOptionIds->getValue()) {
-            $product = $item->getProduct();
-
-            $optionIds = explode(
-                ',',
-                $itemOptionIds->getValue()
-            );
-
-            foreach ($optionIds as $optionId) {
-                if (! array_key_exists(
-                    $optionId,
-                    $optionPrices
-                )) {
-                    continue;
-                }
-
-                $optionPrice = $optionPrices[ $optionId ];
-
-                $display = $optionPrice > 0;
-
-                $transportObject = new DataObject(
-                    [
-                        'item'      => $item,
-                        'option_id' => $optionId,
-                        'price'     => $optionPrice,
-                        'attached'  => true,
-                        'display'   => $display
-                    ]
-                );
-
-                $this->eventManager->dispatch(
-                    'catalog_product_option_price_item_options',
-                    [
-                        'data' => $transportObject
-                    ]
-                );
-
-                $optionPrice = $transportObject->getData('price');
-                $display = $transportObject->getData('display');
-                $attached = $transportObject->getData('attached');
-
-                if (! $display) {
-                    continue;
-                }
-
-                $option = $product->getOptionById($optionId);
-
-                if ($option) {
-                    $itemOption = $item->getOptionByCode('option_' . $option->getId());
-
-                    try {
-                        $group = $option->groupFactory($option->getType());
-                    } catch (LocalizedException $exception) {
-                        continue;
-                    }
-
-                    $group->setOption($option);
-                    $group->setData(
-                        'configuration_item',
-                        $item
-                    );
-                    $group->setData(
-                        'configuration_item_option',
-                        $itemOption
-                    );
-
-                    $options[] = [
-                        'label'       => $option->getTitle(),
-                        'value'       => $group->getFormattedOptionValue($itemOption->getValue()),
-                        'print_value' => $group->getPrintableOptionValue($itemOption->getValue()),
-                        'option_id'   => $option->getId(),
-                        'option_type' => $option->getType(),
-                        'custom_view' => $group->isCustomizedView(),
-                        'price'       => $this->priceCurrency->roundPrice(
-                            $attached ? $optionPrice * $item->getQty() : $optionPrice
-                        )
-                    ];
-                }
-            }
-        }
-
-        return $options;
-    }
-
-    public function getFormatedOptionValue($optionValue): array
-    {
-        $params = [
-            'max_length'   => 55,
-            'cut_replacer' => ' <a href="#" class="dots tooltip toggle" onclick="return false">...</a>'
-        ];
-
-        return $this->productConfigurationHelper->getFormattedOptionValue(
-            $optionValue,
-            $params
+        $value = $this->productConfigurationHelper->getFormattedOptionValue(
+            $option,
+            [
+                'max_length'   => 55,
+                'cut_replacer' => ' <a href="#" class="dots tooltip toggle" onclick="return false">...</a>'
+            ]
         );
+
+        $html = $value['full_view'] ?? $value['value'] ?? '';
+
+        return is_string($html) ? $html : '';
+    }
+
+    /**
+     * Returns true if the cart shows prices with and without tax.
+     *
+     * @return bool
+     */
+    public function isShowingBothPrices(): bool
+    {
+        return $this->taxConfig->displayCartPricesBoth();
+    }
+
+    /**
+     * Returns the price in the currency of the cart, without converting it.
+     *
+     * @param mixed $price
+     *
+     * @return string
+     */
+    public function formatPrice(mixed $price): string
+    {
+        return $this->priceCurrency->format(is_numeric($price) ? (float)$price : 0.0);
     }
 }

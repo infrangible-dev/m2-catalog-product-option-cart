@@ -2,7 +2,7 @@
     "name": "infrangible/m2-catalog-product-option-cart",
     "description": "Lists chargeable custom options as separate lines with their own prices under each cart item, so shoppers see what each option adds to the price.",
     "type": "magento2-module",
-    "version": "1.0.1",
+    "version": "2.0.0",
     "license": "MIT",
     "keywords": [
         "Magento",
@@ -15,7 +15,7 @@
         "option surcharges as cart lines",
         "show option prices in the cart"
     ],
-    "homepage": "https://github.com/infrangible-dev/m2-catalog-product-option-cart",
+    "homepage": "https://www.infrangible.dev/modules/catalog-product-option-cart",
     "authors": [
         {
             "name": "Andreas Knollmann",
@@ -25,9 +25,21 @@
         }
     ],
     "require": {
-        "php": ">=7.1",
-        "magento/framework": "~102.0.0|~103.0.0",
-        "infrangible/m2-catalog-product-option-price": "~2.2.0"
+        "php": ">=8.1",
+        "fewedev/base": "~2.4.3",
+        "infrangible/m2-catalog-product-option-price": "~3.0.2",
+        "infrangible/m2-core": "~5.0.12",
+        "infrangible/m2-foundation": "~3.0.3",
+        "magento/framework": "~103.0.6",
+        "magento/module-catalog": "~104.0.6",
+        "magento/module-checkout": "~100.4.6",
+        "magento/module-directory": "~100.4.6",
+        "magento/module-quote": "~101.2.6",
+        "magento/module-tax": "~100.4.6",
+        "magento/module-weee": "~100.4.6"
+    },
+    "require-dev": {
+        "infrangible/phpstan-magento": "~1.2.0"
     },
     "autoload": {
         "files": [

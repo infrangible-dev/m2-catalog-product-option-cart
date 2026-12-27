@@ -2,100 +2,72 @@
 
 declare(strict_types=1);
 
+/**
+ * @author      Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
+ * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ */
+
 namespace Infrangible\CatalogProductOptionCart\Plugin\Checkout\Block\Cart\Item;
 
 use Infrangible\CatalogProductOptionCart\Block\Cart\Item\Options;
-use Infrangible\CatalogProductOptionPrice\Helper\Data;
+use Infrangible\CatalogProductOptionCart\Model\CartPage;
+use Infrangible\CatalogProductOptionCart\Model\OptionRows;
 use Infrangible\Core\Helper\Block;
-use Magento\Framework\DataObject;
-use Magento\Framework\Event\ManagerInterface;
+use Magento\Checkout\Block\Cart\Item\Renderer as ItemRenderer;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Quote\Model\Quote\Item\AbstractItem;
 
 /**
- * @author      Andreas Knollmann
- * @copyright   2014-2025 Softwareentwicklung Andreas Knollmann
- * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ * Moves the options with a price of the cart page from the list of all options to separate rows.
  */
 class Renderer
 {
-    /** @var Data */
-    protected $catalogProductOptionPriceHelper;
-
-    /** @var Block */
-    protected $blockHelper;
-
-    /** @var ManagerInterface */
-    protected $eventManager;
-
+    /**
+     * @param CartPage $cartPage
+     * @param OptionRows $optionRows
+     * @param Block $blockHelper
+     */
     public function __construct(
-        Data $catalogProductOptionPriceHelper,
-        Block $blockHelper,
-        ManagerInterface $eventManager
+        protected CartPage $cartPage,
+        protected OptionRows $optionRows,
+        protected Block $blockHelper
     ) {
-        $this->catalogProductOptionPriceHelper = $catalogProductOptionPriceHelper;
-        $this->blockHelper = $blockHelper;
-        $this->eventManager = $eventManager;
     }
 
-    public function afterGetOptionList(\Magento\Checkout\Block\Cart\Item\Renderer $subject, array $result): array
+    /**
+     * Removes the options with a price.
+     *
+     * @param ItemRenderer $subject
+     * @param array $result
+     * @phpstan-param array<int|string, mixed> $result
+     *
+     * @return array
+     * @phpstan-return array<int|string, mixed>
+     * @throws LocalizedException
+     */
+    public function afterGetOptionList(ItemRenderer $subject, array $result): array
     {
-        $item = $subject->getItem();
-
-        $optionPrices = $this->catalogProductOptionPriceHelper->getItemOptionPrices($item);
-
-        foreach ($optionPrices as $optionId => $optionPrice) {
-            $optionPrice = $optionPrices[ $optionId ];
-
-            $display = $optionPrice < 0.0001;
-
-            $transportObject = new DataObject(
-                [
-                    'item'      => $item,
-                    'option_id' => $optionId,
-                    'price'     => $optionPrice,
-                    'display'   => $display
-                ]
-            );
-
-            $this->eventManager->dispatch(
-                'catalog_product_option_price_item_renderer',
-                [
-                    'data' => $transportObject
-                ]
-            );
-
-            $display = $transportObject->getData('display');
-
-            if ($display) {
-                continue;
-            }
-
-            foreach ($result as $key => $optionData) {
-                if (! array_key_exists(
-                    'option_id',
-                    $optionData
-                )) {
-                    continue;
-                }
-
-                if ($optionId == $optionData[ 'option_id' ]) {
-                    unset($result[ $key ]);
-                }
-            }
-        }
-
-        return $result;
+        return $this->cartPage->isRendered($subject->getLayout()) ?
+            $this->optionRows->removeFromList($subject->getItem(), $result) : $result;
     }
 
-    public function afterGetActions(
-        \Magento\Checkout\Block\Cart\Item\Renderer $subject,
-        string $result,
-        AbstractItem $item
-    ): string {
-        return $this->blockHelper->renderChildBlock(
+    /**
+     * Adds the options with a price before the actions of the item.
+     *
+     * @param ItemRenderer $subject
+     * @param string $result
+     * @param AbstractItem $item
+     *
+     * @return string
+     * @throws LocalizedException
+     */
+    public function afterGetActions(ItemRenderer $subject, string $result, AbstractItem $item): string
+    {
+        return $this->cartPage->isRendered($subject->getLayout()) ? $this->blockHelper->renderChildBlock(
             $subject,
             Options::class,
             ['item' => $item, 'action_html' => $result]
-        );
+        ) : $result;
     }
 }
