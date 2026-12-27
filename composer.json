@@ -2,7 +2,7 @@
     "name": "infrangible/m2-catalog-product-option-cart",
     "description": "Lists chargeable custom options as separate lines with their own prices under each cart item, so shoppers see what each option adds to the price.",
     "type": "magento2-module",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "license": "MIT",
     "keywords": [
         "Magento",

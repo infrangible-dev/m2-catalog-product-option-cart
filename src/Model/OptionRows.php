@@ -58,8 +58,8 @@ class OptionRows
      * whole quantity in the currency of the cart; "price" is the one that the cart shows first.
      *
      * Observers of the event "catalog_product_option_price_item_options" can change the price (in the base currency,
-     * with or without tax like the prices of the products), "display", and "attached" (false: the price is charged once
-     * instead of per piece).
+     * with or without tax like the prices of the products), "display", "attached" (false: the price is charged once
+     * instead of per piece) and, for prices that are charged once, "tax_class_id" (if not the one of the product).
      *
      * @param AbstractItem $item
      *
@@ -68,10 +68,59 @@ class OptionRows
      */
     public function getRows(AbstractItem $item): array
     {
+        [$rows, $prices, $taxDifference] = $this->calculateRows($item);
+
+        $exclTax = $this->adjustToSum($item, array_column($prices, 0), 'row_options_price', $taxDifference[0]);
+        $inclTax = $this->adjustToSum($item, array_column($prices, 1), 'row_options_price_incl_tax', $taxDifference[1]);
+        $showExclTax = $this->taxConfig->displayCartPricesExclTax($item->getStore());
+
+        foreach (array_keys($rows) as $key) {
+            $rows[$key]['price_excl_tax'] = $exclTax[$key];
+            $rows[$key]['price_incl_tax'] = $inclTax[$key];
+            $rows[$key]['price'] = $showExclTax ? $exclTax[$key] : $inclTax[$key];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Returns the difference between the prices of the options and the option prices that are stored in the item.
+     *
+     * The stored prices are calculated with the tax rate of the product. They differ for options that are charged once
+     * and have another tax class. The difference is the same for one piece and for the row.
+     *
+     * @param AbstractItem $item
+     *
+     * @return float[] for the price without and with tax
+     * @phpstan-return array{0: float, 1: float}
+     */
+    public function getTaxDifference(AbstractItem $item): array
+    {
+        return $this->calculateRows($item)[2];
+    }
+
+    /**
+     * Returns the options with a separate row and their prices.
+     *
+     * The prices are without and with tax, followed by the sums described in getTaxDifference().
+     *
+     * @param AbstractItem $item
+     *
+     * @return array
+     * @phpstan-return array{
+     *     0: list<array<string, mixed>>,
+     *     1: list<array{0: float, 1: float}>,
+     *     2: array{0: float, 1: float}
+     * }
+     */
+    protected function calculateRows(AbstractItem $item): array
+    {
         $optionPrices = $this->optionPriceHelper->getItemOptionBasePrices($item);
+        $itemTaxRate = $this->optionPriceHelper->floatValue($item->getData('tax_percent'));
 
         $rows = [];
         $prices = [];
+        $taxDifference = [0.0, 0.0];
 
         foreach ($this->configurationHelper->getCustomOptions($item) as $option) {
             $optionId = is_numeric($option['option_id'] ?? null) ? (int)$option['option_id'] : 0;
@@ -96,25 +145,52 @@ class OptionRows
                 continue;
             }
 
+            $basePrice = $this->optionPriceHelper->floatValue($transportObject->getData('price'));
+            $attached = (bool)$transportObject->getData('attached');
+            $taxClassId = $transportObject->getData('tax_class_id');
+
+            $rowPrices = $this->getRowPrices($item, $basePrice, $attached, $itemTaxRate);
+
+            if (! $attached && is_numeric($taxClassId)) {
+                $itemPrices = $rowPrices;
+                $rowPrices =
+                    $this->getRowPrices($item, $basePrice, false, $this->getTaxRate($item, (int)$taxClassId));
+
+                $taxDifference[0] += $rowPrices[0] - $itemPrices[0];
+                $taxDifference[1] += $rowPrices[1] - $itemPrices[1];
+            }
+
             $rows[] = $option;
-            $prices[] = $this->getRowPrices(
-                $item,
-                $this->optionPriceHelper->floatValue($transportObject->getData('price')),
-                (bool)$transportObject->getData('attached')
-            );
+            $prices[] = $rowPrices;
         }
 
-        $exclTax = $this->adjustToSum($item, array_column($prices, 0), 'row_options_price');
-        $inclTax = $this->adjustToSum($item, array_column($prices, 1), 'row_options_price_incl_tax');
-        $showExclTax = $this->taxConfig->displayCartPricesExclTax($item->getStore());
+        return [$rows, $prices, $taxDifference];
+    }
 
-        foreach (array_keys($rows) as $key) {
-            $rows[$key]['price_excl_tax'] = $exclTax[$key];
-            $rows[$key]['price_incl_tax'] = $inclTax[$key];
-            $rows[$key]['price'] = $showExclTax ? $exclTax[$key] : $inclTax[$key];
-        }
+    /**
+     * Returns the tax rate of the tax class for the customer and the addresses of the cart.
+     *
+     * @param AbstractItem $item
+     * @param int $taxClassId
+     *
+     * @return float
+     */
+    protected function getTaxRate(AbstractItem $item, int $taxClassId): float
+    {
+        $quote = $item->getQuote();
+        $customerId = $quote->getData('customer_id');
 
-        return $rows;
+        $taxRateRequest = $this->taxCalculation->getRateRequest(
+            $quote->getShippingAddress(),
+            $quote->getBillingAddress(),
+            $quote->getCustomerTaxClassId(),
+            $quote->getStoreId(),
+            is_numeric($customerId) ? (int)$customerId : null
+        );
+
+        $taxRateRequest->setData('product_class_id', $taxClassId);
+
+        return $this->optionPriceHelper->floatValue($this->taxCalculation->getRate($taxRateRequest));
     }
 
     /**
@@ -179,11 +255,12 @@ class OptionRows
      * @param AbstractItem $item
      * @param float $basePrice
      * @param bool $attached
+     * @param float $taxRate
      *
      * @return float[]
      * @phpstan-return array{0: float, 1: float}
      */
-    protected function getRowPrices(AbstractItem $item, float $basePrice, bool $attached): array
+    protected function getRowPrices(AbstractItem $item, float $basePrice, bool $attached, float $taxRate): array
     {
         $qty = $attached ? $this->optionPriceHelper->floatValue($item->getTotalQty()) : 1.0;
         $price = $this->priceCurrency->roundPrice($this->priceCurrency->convert($basePrice, $item->getStore()));
@@ -192,7 +269,7 @@ class OptionRows
         $priceIncludesTax = $this->taxConfig->priceIncludesTax($item->getStore());
         $taxAmount = $this->taxCalculation->calcTaxAmount(
             $rowPrice,
-            $this->optionPriceHelper->floatValue($item->getData('tax_percent')),
+            $taxRate,
             $priceIncludesTax
         );
 
@@ -207,11 +284,12 @@ class OptionRows
      * @param float[] $prices
      * @phpstan-param array<int, float> $prices
      * @param string $sumField the price of all options of the item
+     * @param float $taxDifference see getTaxDifference()
      *
      * @return float[]
      * @phpstan-return array<int, float>
      */
-    protected function adjustToSum(AbstractItem $item, array $prices, string $sumField): array
+    protected function adjustToSum(AbstractItem $item, array $prices, string $sumField, float $taxDifference): array
     {
         $sum = $item->getData($sumField);
 
@@ -219,7 +297,7 @@ class OptionRows
             return $prices;
         }
 
-        $difference = $this->priceCurrency->roundPrice((float)$sum - array_sum($prices));
+        $difference = $this->priceCurrency->roundPrice((float)$sum + $taxDifference - array_sum($prices));
         $maxDifference = self::CENT * count($prices) * max(1.0, $item->getTotalQty());
 
         if ($difference !== 0.0 && abs($difference) <= $maxDifference) {

@@ -27,7 +27,8 @@ events have a data object `data` with `item`, `option_id`, `price` (in the base 
 | `catalog_product_option_price_item_renderer` | `display`: whether the option stays in the list of the options |
 | `catalog_product_option_price_item_options`  | `display`: whether the option has a row, `price`, `attached`   |
 
-With `attached` set to false, the price is charged once instead of per piece.
+With `attached` set to false, the price is charged once instead of per piece. For these options, `tax_class_id` can be
+set to the tax class of the price, if it is not the one of the product (0 for no tax).
 
 ## Requirements
 

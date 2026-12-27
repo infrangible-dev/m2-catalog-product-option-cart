@@ -17,6 +17,7 @@ use Magento\Catalog\Helper\Product\Configuration;
 use Magento\Directory\Model\PriceCurrency;
 use Magento\Framework\DataObject;
 use Magento\Framework\Event\ManagerInterface;
+use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Item;
 use Magento\Tax\Model\Calculation;
 use Magento\Tax\Model\Config;
@@ -24,7 +25,8 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Tests the rows of the options. The tax rate is 19 %, one unit of the base currency costs two of the cart.
+ * Tests the rows of the options. The tax rate is 19 % (7 % for the tax class of an option), one unit of the base
+ * currency costs two of the cart.
  *
  * The items are partial mocks: their data methods work, the methods that need the database are stubbed.
  */
@@ -110,6 +112,33 @@ class OptionRowsTest extends TestCase
     }
 
     /**
+     * Options that are charged once can have another tax rate than the product; the rows still add up.
+     *
+     * @return void
+     */
+    public function testTaxClassOfOption(): void
+    {
+        $observerData = ['price' => 5.0, 'attached' => false, 'tax_class_id' => '3', 'display' => true];
+        $optionRows = $this->createOptionRows([1 => 5.0], false, false, $observerData);
+        $item = $this->createItem(3.0, ['row_options_price' => 10.0, 'row_options_price_incl_tax' => 11.9]);
+
+        $this->assertSame([10.0, 10.7, 10.7], $this->getPrices($optionRows->getRows($item)[0] ?? []));
+        $this->assertEqualsWithDelta([0.0, -1.2], $optionRows->getTaxDifference($item), 0.0001);
+    }
+
+    /**
+     * Prices that are charged per piece are taxed like the product.
+     *
+     * @return void
+     */
+    public function testTaxClassOfAttachedOptionIsIgnored(): void
+    {
+        $optionRows = $this->createOptionRows([1 => 5.0], false, false, ['tax_class_id' => '3']);
+
+        $this->assertSame([0.0, 0.0], $optionRows->getTaxDifference($this->createItem(1.0)));
+    }
+
+    /**
      * Options with a price are removed from the list, others and entries of other modules stay.
      *
      * @return void
@@ -167,9 +196,10 @@ class OptionRowsTest extends TestCase
     {
         $item = $this->getMockBuilder(Item::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getTotalQty', 'getStore'])
+            ->onlyMethods(['getTotalQty', 'getStore', 'getQuote'])
             ->getMock();
         $item->method('getTotalQty')->willReturn($qty);
+        $item->method('getQuote')->willReturn($this->createStub(Quote::class));
         $item->setData($data + ['tax_percent' => '19.0000']);
 
         return $item;
@@ -224,6 +254,9 @@ class OptionRowsTest extends TestCase
             fn (float $price, float $rate, bool $includesTax): float =>
                 round($includesTax ? $price - $price / (1 + $rate / 100) : $price * $rate / 100, 2)
         );
+
+        $taxCalculation->method('getRateRequest')->willReturn(new DataObject());
+        $taxCalculation->method('getRate')->willReturn(7.0);
 
         $taxConfig = $this->createStub(Config::class);
         $taxConfig->method('priceIncludesTax')->willReturn($priceIncludesTax);

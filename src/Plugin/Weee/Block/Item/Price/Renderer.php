@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace Infrangible\CatalogProductOptionCart\Plugin\Weee\Block\Item\Price;
 
 use Infrangible\CatalogProductOptionCart\Model\CartPage;
+use Infrangible\CatalogProductOptionCart\Model\OptionRows;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Quote\Model\Quote\Item\AbstractItem;
 use Magento\Weee\Block\Item\Price\Renderer as PriceRenderer;
@@ -22,8 +23,9 @@ class Renderer
 {
     /**
      * @param CartPage $cartPage
+     * @param OptionRows $optionRows
      */
-    public function __construct(protected CartPage $cartPage)
+    public function __construct(protected CartPage $cartPage, protected OptionRows $optionRows)
     {
     }
 
@@ -40,7 +42,7 @@ class Renderer
         PriceRenderer $subject,
         float|int|string|null $result
     ): float|int|string|null {
-        return $this->withoutOptions($subject, $result, 'options_price_incl_tax');
+        return $this->withoutOptions($subject, $result, 'options_price_incl_tax', true);
     }
 
     /**
@@ -56,7 +58,7 @@ class Renderer
         PriceRenderer $subject,
         float|int|string|null $result
     ): float|int|string|null {
-        return $this->withoutOptions($subject, $result, 'options_price');
+        return $this->withoutOptions($subject, $result, 'options_price', false);
     }
 
     /**
@@ -72,7 +74,7 @@ class Renderer
         PriceRenderer $subject,
         float|int|string|null $result
     ): float|int|string|null {
-        return $this->withoutOptions($subject, $result, 'row_options_price_incl_tax');
+        return $this->withoutOptions($subject, $result, 'row_options_price_incl_tax', true);
     }
 
     /**
@@ -88,7 +90,7 @@ class Renderer
         PriceRenderer $subject,
         float|int|string|null $result
     ): float|int|string|null {
-        return $this->withoutOptions($subject, $result, 'row_options_price');
+        return $this->withoutOptions($subject, $result, 'row_options_price', false);
     }
 
     /**
@@ -97,6 +99,7 @@ class Renderer
      * @param PriceRenderer $subject
      * @param float|int|string|null $price
      * @param string $optionsPriceField
+     * @param bool $inclTax
      *
      * @return float|int|string|null
      * @throws LocalizedException
@@ -104,13 +107,17 @@ class Renderer
     protected function withoutOptions(
         PriceRenderer $subject,
         float|int|string|null $price,
-        string $optionsPriceField
+        string $optionsPriceField,
+        bool $inclTax
     ): float|int|string|null {
         $item = $subject->getItem();
         $optionsPrice = $item instanceof AbstractItem ? $item->getData($optionsPriceField) : null;
 
-        if (is_numeric($price) && is_numeric($optionsPrice) && $this->cartPage->isRendered($subject->getLayout())) {
-            return (float)$price - (float)$optionsPrice;
+        if ($item instanceof AbstractItem && is_numeric($price) && is_numeric($optionsPrice) &&
+            $this->cartPage->isRendered($subject->getLayout())) {
+            $taxDifference = $this->optionRows->getTaxDifference($item)[$inclTax ? 1 : 0];
+
+            return (float)$price - (float)$optionsPrice - $taxDifference;
         }
 
         return $price;

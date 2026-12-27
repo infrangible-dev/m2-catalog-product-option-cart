@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace Infrangible\CatalogProductOptionCart\Test\Unit\Plugin\Weee\Block\Item\Price;
 
 use Infrangible\CatalogProductOptionCart\Model\CartPage;
+use Infrangible\CatalogProductOptionCart\Model\OptionRows;
 use Infrangible\CatalogProductOptionCart\Plugin\Weee\Block\Item\Price\Renderer;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\View\LayoutInterface;
@@ -49,6 +50,21 @@ class RendererTest extends TestCase
     }
 
     /**
+     * The prices with and without tax are corrected for options with another tax rate.
+     *
+     * @return void
+     * @throws LocalizedException
+     */
+    public function testTaxDifference(): void
+    {
+        $plugin = $this->createPlugin(true, [0.5, -1.0]);
+        $block = $this->createBlock(['options_price' => '1', 'row_options_price_incl_tax' => '4']);
+
+        $this->assertSame(8.5, $plugin->afterGetUnitDisplayPriceExclTax($block, 10.0));
+        $this->assertSame(7.0, $plugin->afterGetRowDisplayPriceInclTax($block, 10.0));
+    }
+
+    /**
      * Other pages and items without options keep their prices.
      *
      * @return void
@@ -73,15 +89,20 @@ class RendererTest extends TestCase
      * Creates the plugin.
      *
      * @param bool $isCartPage
+     * @param float[] $taxDifference
+     * @phpstan-param array{0: float, 1: float} $taxDifference
      *
      * @return Renderer
      */
-    private function createPlugin(bool $isCartPage): Renderer
+    private function createPlugin(bool $isCartPage, array $taxDifference = [0.0, 0.0]): Renderer
     {
         $cartPage = $this->createStub(CartPage::class);
         $cartPage->method('isRendered')->willReturn($isCartPage);
 
-        return new Renderer($cartPage);
+        $optionRows = $this->createStub(OptionRows::class);
+        $optionRows->method('getTaxDifference')->willReturn($taxDifference);
+
+        return new Renderer($cartPage, $optionRows);
     }
 
     /**

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.1
+
+### Fixed
+
+- Options that are charged once and have another tax class than the product of the cart item, for example products of
+  `infrangible/m2-catalog-product-option-product` 2.0.3, were shown with the tax rate of the product. Their price and
+  the unit price of the item were wrong in carts that show prices including tax; the totals were right.
+
+### Added
+
+- Observers of the event `catalog_product_option_price_item_options` can set `tax_class_id` for options that are charged
+  once.
+
 ## 2.0.0
 
 ### Breaking changes
