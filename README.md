@@ -30,6 +30,12 @@ events have a data object `data` with `item`, `option_id`, `price` (in the base 
 With `attached` set to false, the price is charged once instead of per piece. For these options, `tax_class_id` can be
 set to the tax class of the price, if it is not the one of the product (0 for no tax).
 
+## Hyvä
+
+For stores with a Hyvä theme, install
+[Infrangible Catalog Product Option Cart Hyvä](https://www.infrangible.dev/modules/catalog-product-option-cart-hyva)
+(`infrangible/m2-catalog-product-option-cart-hyva`) as well.
+
 ## Requirements
 
 - Magento Open Source or Adobe Commerce 2.4.6 or newer
